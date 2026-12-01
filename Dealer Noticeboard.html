@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" style="color-scheme: dark;"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dealer Noticeboard</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--text:#1f1f1c;--muted:#6b6a64;--line:#e2e0d8;--accent:#1f4e79;
+--low:#b45309;--lowbg:#fef3c7;--out:#b91c1c;--outbg:#fee2e2;--info:#1d4ed8;--infobg:#dbeafe;--back:#15803d;--backbg:#dcfce7;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17171a;--card:#222226;--text:#ececea;--muted:#9a9993;--line:#34343a;--accent:#7fb2e5;
+--low:#fbbf24;--lowbg:#3b2a0a;--out:#f87171;--outbg:#3d1414;--info:#93b4ff;--infobg:#15244a;--back:#4ade80;--backbg:#0f2e1b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17171a;--card:#222226;--text:#ececea;--muted:#9a9993;--line:#34343a;--accent:#7fb2e5;
+--low:#fbbf24;--lowbg:#3b2a0a;--out:#f87171;--outbg:#3d1414;--info:#93b4ff;--infobg:#15244a;--back:#4ade80;--backbg:#0f2e1b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 16px 48px}
+header h1{margin:0;font-size:1.6rem}
+header p{margin:4px 0 20px;color:var(--muted);font-size:.9rem}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px;display:flex;gap:12px;align-items:flex-start}
+.note .body{flex:1;min-width:0}
+.note .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.note .meta{color:var(--muted);font-size:.8rem;margin-top:6px}
+.tag{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.03em;text-transform:uppercase;padding:2px 8px;border-radius:99px;margin-bottom:6px}
+.t-low{color:var(--low);background:var(--lowbg)}.t-out{color:var(--out);background:var(--outbg)}
+.t-info{color:var(--info);background:var(--infobg)}.t-back{color:var(--back);background:var(--backbg)}
+.empty{color:var(--muted);text-align:center;padding:32px 0}
+#admin{display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:20px}
+#admin.on{display:block}
+#admin h2{margin:0 0 10px;font-size:1rem}
+textarea,select{width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px;margin-top:8px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:8px 16px}
+button.ghost{background:transparent;color:var(--muted);border-color:var(--line);padding:4px 10px;font-size:.8rem}
+button:disabled{opacity:.5;cursor:default}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) button:not(.ghost){color:#10151c}}
+:root[data-theme="dark"] button:not(.ghost){color:#10151c}
+#msg{color:var(--muted);font-size:.85rem;margin-top:6px;min-height:1.2em}
+</style>
+<style>artifact-sync,artifact-local{display:contents}</style><style>artifact-sync,artifact-local{display:contents}</style><style>artifact-sync,artifact-local{display:contents}</style></head>
+<body>
+<main>
+<header>
+<h1>Dealer Noticeboard</h1>
+<p id="updated"></p>
+</header>
+<section id="admin" class="">
+<h2>Post a note</h2>
+<select id="cat">
+<option value="low">Low stock</option>
+<option value="out">Out of stock</option>
+<option value="back">Back in stock</option>
+<option value="info">General info</option>
+</select>
+<textarea id="txt" placeholder="e.g. Pivot pins – low stock, expected back next week"></textarea>
+<div class="row"><button id="post">Post note</button></div>
+<div id="msg"></div>
+</section>
+<div id="app"></div>
+</main>
+<script type="application/json" id="state">{"notes":[{"id":"n1796141117365","cat":"info","text":"Jim is a sexy beast","ts":1796141117365},{"id":"n1796141080374","cat":"low","text":"160 Pivot Pins (we can take a few from service kits in emergency)","ts":1796141080374}],"updated":1796141117365}</script>
+<script>
+(function(){
+var LABELS={low:"Low stock",out:"Out of stock",back:"Back in stock",info:"Info"};
+var state;
+try{state=JSON.parse(document.getElementById("state").textContent)}catch(e){state={notes:[],updated:null}}
+var art=null,canEdit=false,saving=false;
+
+function fmt(ts){return ts?new Date(ts).toLocaleString(undefined,{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):""}
+
+function render(){
+  var app=document.getElementById("app");app.textContent="";
+  document.getElementById("updated").textContent=state.updated?"Last updated "+fmt(state.updated):"No notes yet";
+  if(!state.notes.length){var e=document.createElement("div");e.className="empty";e.textContent="No notices at the moment.";app.appendChild(e);return}
+  state.notes.forEach(function(n){
+    var d=document.createElement("div");d.className="note";
+    var b=document.createElement("div");b.className="body";
+    var t=document.createElement("span");t.className="tag t-"+(LABELS[n.cat]?n.cat:"info");t.textContent=LABELS[n.cat]||"Info";
+    var x=document.createElement("div");x.className="txt";x.textContent=n.text;
+    var m=document.createElement("div");m.className="meta";m.textContent=fmt(n.ts);
+    b.appendChild(t);b.appendChild(x);b.appendChild(m);d.appendChild(b);
+    if(canEdit){var r=document.createElement("button");r.className="ghost";r.textContent="Remove";
+      r.onclick=function(){if(saving)return;state.notes=state.notes.filter(function(k){return k.id!==n.id});save()};d.appendChild(r)}
+    app.appendChild(d);
+  });
+}
+
+function save(){
+  if(!art||saving)return;
+  saving=true;state.updated=Date.now();
+  var msg=document.getElementById("msg");msg.textContent="Saving…";
+  var clone=document.documentElement.cloneNode(true);
+  clone.querySelector("#app").textContent="";
+  clone.querySelector("#updated").textContent="";
+  clone.querySelector("#msg").textContent="";
+  clone.querySelector("#txt").textContent="";
+  clone.querySelector("#admin").className="";
+  clone.querySelector("#state").textContent=JSON.stringify(state).replace(/</g,"\\u003c");
+  art.publish("<!DOCTYPE html>\n"+clone.outerHTML).then(function(){saving=false},function(err){
+    saving=false;msg.textContent="Couldn’t save"+(err&&err.code==="conflict"?" – someone else updated it. Reloading.":".");
+  });
+}
+
+document.getElementById("post").onclick=function(){
+  var txt=document.getElementById("txt").value.trim();
+  if(!txt||saving)return;
+  state.notes.unshift({id:"n"+Date.now(),cat:document.getElementById("cat").value,text:txt,ts:Date.now()});
+  save();
+};
+
+render();
+(async function(){
+  try{
+    if(!window.claude)return;
+    art=await claude.use("artifact");
+    var user=await claude.use("user");
+    canEdit=!!(art&&user&&(await user.canEdit()));
+    if(canEdit){document.getElementById("admin").className="on";render()}
+  }catch(e){}
+})();
+})();
+</script>
+
+
+</body></html>
